@@ -17,7 +17,6 @@ export const metadata: Metadata = {
 const ASK = whatsappLink(PROMO_QUESTION);
 const NEW_TAB = ' (se abre en otra pestaña)';
 
-/** A campaign card: its album in the gallery when there is one, otherwise the campaign on the official site. */
 function PromoCard({promo, index, now = false}: {promo: Promotion; index: number; now?: boolean}) {
   const body = <>
     <span className="tp-promo-media">
@@ -27,13 +26,11 @@ function PromoCard({promo, index, now = false}: {promo: Promotion; index: number
     </span>
     <span className="tp-promo-name">
       <span><b>{promo.title}</b><small>{now && promo.until ? `Hasta ${promo.until}` : promo.when}</small></span>
-      <span className="tc-go"><Icon name={promo.album ? 'arrow' : 'diagonal'}/></span>
+      <span className="tc-go"><Icon name="arrow"/></span>
     </span>
   </>;
   const className = `tp-promo-card tc-rise${now ? ' tp-promo-card--now' : ''}`;
-  return promo.album
-    ? <Link className={className} style={rise(index + 2)} href={`/colecciones/${promo.album}`}>{body}</Link>
-    : <a className={className} style={rise(index + 2)} href={promo.official} target="_blank" rel="noopener noreferrer">{body}<span className="tc-sr">{NEW_TAB}</span></a>;
+  return <Link className={className} style={rise(index + 2)} href={promo.href}>{body}</Link>;
 }
 
 export default function PromocionesPage() {

@@ -7,7 +7,7 @@ import {GuidePhoto, OptionThumbnail, OrderBanner, OrderImageHints} from './Pedid
 import {createPedido, readPedido, resizePlayers, validateStep} from '@/lib/pedido/order';
 import {calculatePedido, isCatalogCode, money, PRICES, PRODUCTS} from '@/lib/pedido/pricing';
 import {mockupEnabled, mockupProvider} from '@/lib/pedido/mockup-config';
-import {aiImage, apiConfigured, createPayment, quotePedido, submitPedido, verifyPayment, type Receipt} from '@/lib/pedido/api';
+import {aiImage, apiConfigured, CheckoutUnavailable, createPayment, officialOrderUrl, quotePedido, submitPedido, verifyPayment, type Receipt} from '@/lib/pedido/api';
 import {clearDraft, loadDraft, rememberReceipt, saveDraft, savePedidoCart} from '@/lib/pedido/storage';
 import type {Buyer, Delivery, Payment, PedidoDraft, PedidoErrors, PedidoStep} from '@/lib/pedido/types';
 import checkout from '@/data/pedido/checkout.json';
@@ -41,6 +41,7 @@ const PAYMENT_KEY = 'tony:pedido:payment-key:v279';
 
 export default function PedidoFlow() {
   const [draft, setDraft] = useState<PedidoDraft>(createPedido), [step, setStep] = useState(0);
+  const [useOfficialCheckout, setUseOfficialCheckout] = useState(!apiConfigured);
   const [ready, setReady] = useState(false), [canSave, setCanSave] = useState(true), [storage, setStorage] = useState(''), [notice, setNotice] = useState(''), [failure, setFailure] = useState(''), [errors, setErrors] = useState<PedidoErrors>({});
   const [busy, setBusy] = useState(''), [guide, setGuide] = useState(''), [reduceTo, setReduceTo] = useState<number | null>(null), [reset, setReset] = useState(false);
   const [delivery, setDelivery] = useState<Delivery>(EMPTY_DELIVERY), [payment, setPayment] = useState<Payment>({method: '', bank: ''}), [buyer, setBuyer] = useState<Buyer>({name: '', dui: '', phone: '', email: ''});
@@ -64,7 +65,7 @@ export default function PedidoFlow() {
   const pricing = calculatePedido(draft, delivery.kind);
   const albumDesign = orderAlbum(draft);
   const customerNotes = albumDesign ? readAlbumNotes(draft.notes).customer : draft.notes;
-  const quoteOnly = step === 8 && !!albumDesign && !apiConfigured;
+  const officialCheckout = step === 8 && useOfficialCheckout && !payment.reference && !verified && !paymentKey.current;
   const configScreen = CONFIG_SCREENS[configStep];
   const configKey = configScreen.key;
   const configChosen = configKey === 'brand' ? picked.brand : configKey === 'brand3d' || configKey === 'crest3d' ? finishPicked[configKey] : !!draft.config[configKey];
@@ -75,7 +76,7 @@ export default function PedidoFlow() {
   const rosterPlayer = draft.players[rosterPlayerIndex];
   const rosterHeading = rosterStep === 0 ? 'El nombre de tu equipo' : rosterStep === 1 ? '¿Cuántas prendas necesitas?' : rosterStep < draft.quantity + 2 ? `Jugador ${rosterPlayerIndex + 1} de ${draft.quantity}` : rosterStep === rosterNotesStep ? 'Indicaciones adicionales' : 'Agrega tus porteros';
   const rosterText = rosterStep === 0 ? 'Escribe el nombre de tu equipo.' : rosterStep === 1 ? 'Indica cuántas prendas de campo necesitas. El mínimo es seis.' : rosterStep < draft.quantity + 2 ? `Completa el nombre, la talla y el dorsal del jugador ${rosterPlayerIndex + 1}.` : rosterStep === rosterNotesStep ? 'Puedes dejar una indicación para Tony o continuar sin añadir nada.' : 'Añade los porteros que necesites. Si tu equipo no lleva portero, toca Continuar.';
-  const advice = quoteOnly ? {key: 'summary:album-quote', text: 'Revisá el resumen y tocá Cotizar este diseño por WhatsApp para consultar a Tony.'} : step === 4 ? {key: `roster-screen:${rosterStep}`, text: rosterText, target: rosterStep === 0 ? 'team' : rosterStep === 1 ? 'quantity' : rosterStep < draft.quantity + 2 ? 'players' : 'keepers'} : step === 3 ? {key: `config-screen:${configKey}:${configChosen}:${draft.config[configKey]}`, target: configKey, text: configChosen ? `${configScreen.label}: ${typeof draft.config[configKey] === 'boolean' ? (draft.config[configKey] ? 'relieve 3D' : 'sublimado') : draft.config[configKey]}. Toca Continuar cuando estés listo.` : configScreen.hint} : adviseFor({step, draft, delivery, payment, buyer, signature, terms, verified, hasReceipt: !!receipt, picked});
+  const advice = officialCheckout ? {key: 'summary:official-checkout', text: 'Podés abrir el configurador oficial de Tony para armar tu pedido y pagar. Tu selección de esta pestaña queda disponible para consultarla.'} : step === 4 ? {key: `roster-screen:${rosterStep}`, text: rosterText, target: rosterStep === 0 ? 'team' : rosterStep === 1 ? 'quantity' : rosterStep < draft.quantity + 2 ? 'players' : 'keepers'} : step === 3 ? {key: `config-screen:${configKey}:${configChosen}:${draft.config[configKey]}`, target: configKey, text: configChosen ? `${configScreen.label}: ${typeof draft.config[configKey] === 'boolean' ? (draft.config[configKey] ? 'relieve 3D' : 'sublimado') : draft.config[configKey]}. Toca Continuar cuando estés listo.` : configScreen.hint} : adviseFor({step, draft, delivery, payment, buyer, signature, terms, verified, hasReceipt: !!receipt, picked});
   // One thing at a time: a later choice made too early is not applied and the advisor says what comes first.
   const [warning, setWarning] = useState<{step: number; advice: string; text: string; target: string; at: number} | null>(null);
   const warn = (text: string, target: string) => setWarning({step, advice: advice.key, text, target, at: Date.now()});
@@ -183,7 +184,27 @@ export default function PedidoFlow() {
       if (rosterStep === 1) update({...draft, choices: {...picked, quantity: true}});
       if (rosterStep < rosterNotesStep) {changeRosterScreen(rosterStep + 1); return;}
     }
-    if (validate()) move(step + 1);
+    if (!validate()) return;
+    if (step === 9 && !payment.reference && !verified) {
+      void run('Verificando el importe del pedido…', async () => {
+        if (await checkQuote()) move(10);
+      });
+      return;
+    }
+    move(step + 1);
+  }
+  // Confirm availability before offering a bank transfer or creating a card link.
+  async function checkQuote() {
+    try {
+      const quote = await quotePedido(draft, delivery);
+      if (quote.totalCents !== pricing.totalCents || quote.depositCents !== pricing.depositCents) throw new Error('El precio del servidor cambió. Revisa tu pedido con Tony antes de pagar.');
+      return true;
+    } catch (error) {
+      if (!(error instanceof CheckoutUnavailable) || payment.reference || verified || paymentKey.current) throw error;
+      setUseOfficialCheckout(true);
+      move(8);
+      return false;
+    }
   }
   async function designAI(operation: 'mockup' | 'erase', payload: Record<string, unknown>) {
     if (operation === 'erase') {const region = payload.region as {x: number; y: number; width: number; height: number}; return {image: await aiImage('magic_eraser', String(payload.image), {x: region.x, y: region.y, w: region.width, h: region.height, side: payload.side})};}
@@ -203,9 +224,21 @@ export default function PedidoFlow() {
   async function startPayment() {await run('Preparando tu pago seguro…', async () => {
     if (payment.reference) {const existing = await verifyPayment(payment.reference); setPaymentUrl(existing.url || ''); setVerified(existing.paid); setNotice(existing.paid ? 'Anticipo verificado. Ya puedes continuar.' : existing.url ? 'Recuperamos el mismo enlace de pago.' : 'Conserva tu referencia y consulta con Tony el estado de este enlace antes de volver a pagar.'); return;}
     const checked = validateStep(draft, 'delivery', context); if (Object.keys(checked).length) {setErrors(checked); throw new Error('Revisa el pedido y la entrega antes de pagar.');}
-    const quote = await quotePedido(draft, delivery); if (quote.totalCents !== pricing.totalCents || quote.depositCents !== pricing.depositCents) throw new Error('El precio del servidor cambió. Revisa tu pedido con Tony antes de pagar.');
+    if (!await checkQuote()) return;
+    const recovering = Boolean(paymentKey.current);
     if (!paymentKey.current) {paymentKey.current = crypto.randomUUID(); sessionStorage.setItem(accountStorageKey(PAYMENT_KEY), paymentKey.current);}
-    const result = await createPayment(draft, delivery, pricing.depositCents, paymentKey.current);
+    let result: Awaited<ReturnType<typeof createPayment>>;
+    try {
+      result = await createPayment(draft, delivery, pricing.depositCents, paymentKey.current);
+    } catch (error) {
+      if (!(error instanceof CheckoutUnavailable) || recovering) throw error;
+      // The server explicitly disabled the first attempt before handing out a payment link.
+      sessionStorage.removeItem(accountStorageKey(PAYMENT_KEY));
+      paymentKey.current = '';
+      setUseOfficialCheckout(true);
+      move(8);
+      return;
+    }
     const url = new URL(result.url);
     sessionStorage.setItem(accountStorageKey(PENDING_PAYMENT), result.reference);
     setPayment({...payment, reference: result.reference}); setPaymentUrl(url.href); setNotice('Tu enlace está listo. Se abrirá en esta pestaña y Wompi te devolverá aquí para verificar tu anticipo.');
@@ -270,16 +303,17 @@ export default function PedidoFlow() {
       {step >= 9 && step <= 11 && <CheckoutSteps step={step + 1} disabled={!!busy} delivery={delivery} setDelivery={setDelivery} payment={payment} setPayment={setPayment} buyer={buyer} setBuyer={setBuyer} signature={signature} setSignature={setSignature} terms={terms} setTerms={setTerms} errors={errors} pricing={pricing} verified={verified} paymentUrl={paymentUrl} onWarn={warn} startPayment={startPayment} checkPayment={checkPayment} uploadReceipt={uploadReceipt} onFailure={setFailure} onNotice={setNotice}/>}
       {step === 12 && receipt && <div className="pedido-confirmation"><span className="pedido-confirm-mark" aria-hidden="true">✓</span><h2>{receipt.status === 'transfer_review' ? 'Recibimos tu pedido' : 'Pedido confirmado'}</h2><p>{receipt.status === 'transfer_review' ? 'Tu comprobante está pendiente de revisión. Tony confirmará tu anticipo antes de continuar.' : 'Tu anticipo está verificado. Guarda los documentos de tu pedido.'}</p>{receipt.panelStatus === 'pending' && <p className="pedido-alert">Tu pedido está guardado. El envío al Panel Tony está pendiente; conserva la referencia para consultar su recepción.</p>}<div className="pedido-receipt-ref"><span>NÚMERO DE PEDIDO</span><strong>{receipt.reference || receipt.id}</strong></div><div className="pedido-downloads"><button type="button" className="button primary" onClick={() => void download('production')}>Orden de producción ↓</button><button type="button" className="button outline" onClick={() => void download('payment')}>Orden de pago ↓</button>{albumDesign ? <a className="button outline" href={albumDesign.image} target="_blank" rel="noopener noreferrer">Ver el diseño elegido ↗</a> : (['front', 'back'] as const).map(side => <button type="button" className="button outline" key={side} onClick={() => void run('Preparando diseño…', async () => {const {downloadDesign} = await import('@/lib/pedido/downloads'); await downloadDesign((side === 'front' ? draft.design.finalFront : draft.design.finalBack)!, `tony-${side}.png`);})}>Diseño {side === 'front' ? 'frontal' : 'dorsal'} ↓</button>)}</div><Link href="/recientes" className="pedido-text-button">Ver seguimiento de mi pedido ↗</Link><button type="button" className="button outline" onClick={() => setReset(true)}>Nuevo pedido</button><p className="pedido-fine">Descarga tus documentos antes de salir. Por privacidad, los datos personales no se conservan al recargar.</p></div>}
       </div>
-      {quoteOnly && albumDesign && <div className="pedido-album-quote">
-        <p>Enviá tu selección a Tony para confirmar disponibilidad, precio y entrega.</p>
-        <a className="button primary" target="_blank" rel="noopener noreferrer" href={whatsappLink(albumQuoteMessage(draft, albumDesign, money(pricing.totalCents)))}>Cotizar este diseño por WhatsApp ↗</a>
+      {officialCheckout && <div className="pedido-album-quote">
+        <p>Para comprar, abrí el configurador oficial de Tony en otra pestaña. Allí volvés a elegir tus prendas y completás el pago. Podés volver a este resumen para consultar tu selección.</p>
+        <a className="button primary" target="_blank" rel="noopener noreferrer" href={officialOrderUrl}>Abrir el configurador oficial para comprar ↗</a>
+        {albumDesign && <a className="button outline" target="_blank" rel="noopener noreferrer" href={whatsappLink(albumQuoteMessage(draft, albumDesign, money(pricing.totalCents)))}>Cotizar este diseño por WhatsApp ↗</a>}
       </div>}
       </fieldset>
       {step > 0 && step < 12 && <footer className="pedido-step-footer">
         <button type="button" className="button outline pedido-step-back" disabled={!!busy || verified || (Boolean(payment.reference) && step <= 10)} onClick={back}>← Anterior</button>
-        {step < 11 && !quoteOnly && <span className="pedido-footer-next" aria-hidden="true"><small>Siguiente</small>{nextLabel}</span>}
+        {step < 11 && !officialCheckout && <span className="pedido-footer-next" aria-hidden="true"><small>Siguiente</small>{nextLabel}</span>}
         {step < 9 && saveButton('pedido-mobile-save')}
-        {!quoteOnly && <button type="button" className="button primary" disabled={!ready || !!busy} onClick={step === 11 ? () => void submit() : next}>{step === 11 ? 'CONFIRMAR Y ENVIAR PEDIDO' : 'Continuar'} →</button>}
+        {!officialCheckout && <button type="button" className="button primary" disabled={!ready || !!busy} onClick={step === 11 ? () => void submit() : next}>{step === 11 ? 'CONFIRMAR Y ENVIAR PEDIDO' : 'Continuar'} →</button>}
       </footer>}
       </PedidoAdvisor>
     </section>{step > 0 && step < 12 && <aside className="pedido-aside"><span className="pedido-aside-label">TU PEDIDO</span><h2>{draft.teamName || 'La próxima historia es tuya.'}</h2><p>{picked.product ? `${picked.quantity === false ? 'Cantidad por elegir ·' : draft.quantity} ${draft.product === 'uniform' ? 'uniformes' : 'camisas'} · Full sublimado` : 'Producto por elegir'}</p><div className="pedido-mini-specs"><span className={draft.config.fabric ? 'is-set' : 'is-pending'}>{draft.config.fabric || 'Tela por elegir'}</span><span className={draft.config.mold ? 'is-set' : 'is-pending'}>{draft.config.mold || 'Molde por elegir'}</span><span className={albumDesign || draft.design.catalogCode || draft.design.front || draft.design.back ? 'is-set' : 'is-pending'}>{draft.design.catalogCode || (albumDesign ? `Imagen ${albumDesign.number} del álbum` : draft.design.front || draft.design.back ? 'Diseño propio' : 'Diseño por elegir')}</span></div>{picked.product ? <PriceLines draft={draft} delivery={delivery}/> : <p className="pedido-fine">Elige tu producto para ver el precio por prenda.</p>}{saveButton()}<p className="pedido-fine">Guardar un diseño no realiza un cobro ni envía el pedido.</p><a className="pedido-help" href="https://wa.me/50370155571" target="_blank" rel="noopener noreferrer"><span>¿Necesitas una mano?</span><strong>Ayuda por WhatsApp ↗</strong></a></aside>}</div>

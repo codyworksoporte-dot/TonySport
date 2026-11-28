@@ -1,6 +1,7 @@
 node_modules/
 .next/
 out/
+out-stackcp/
 .npm-cache/
 .pnpm-store/
 test-results/

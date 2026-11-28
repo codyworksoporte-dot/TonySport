@@ -17,7 +17,7 @@ export default function TonyNewsPage(){
       <div className="tn-feature-copy">
         <div className="tn-post-meta"><span>Instagram</span><time dateTime={LOURDES_PUBLICATION.publishedAt}>{LOURDES_PUBLICATION.dateLabel}</time></div>
         <h2 id="tn-feature-title">La llegada<br/>de Tony <em>a Lourdes.</em></h2>
-        <p>Así anunciamos la apertura de Tony Lourdes, prevista para el 18 de septiembre de 2026. Mirá el reel original en Instagram.</p>
+        <p>Así anunciamos la apertura de Tony Lourdes, prevista para el 18 de septiembre de 2026. Mirá el reel en Instagram.</p>
       </div>
     </section>
     <section className="tn-social tn-wrap" aria-labelledby="tn-social-title">

@@ -32,6 +32,8 @@ async function run() {
     const official = path.join(docroot, 'mockup-prueba');
     fs.mkdirSync(official, {recursive: true});
     fs.cpSync(path.resolve(__dirname, '../mockup-pruebas'), path.join(docroot, 'mockup-pruebas'), {recursive: true});
+    const {stageStackcpMockup} = await import('../../scripts/stage-stackcp-mockup.mjs');
+    await stageStackcpMockup(docroot);
     for (const name of ['generate', 'finalize', 'magic_eraser']) fs.writeFileSync(path.join(official, name + '.php'), officialFixture);
     const portProbe = net.createServer().listen(0, '127.0.0.1');
     await once(portProbe, 'listening');
@@ -40,7 +42,9 @@ async function run() {
     const service = spawn(php, ['-n', '-S', '127.0.0.1:' + port, '-t', docroot], {windowsHide: true, stdio: 'ignore'});
     const done = once(service, 'exit').catch(() => {});
     const base = 'http://127.0.0.1:' + port + '/mockup-pruebas/';
-    const send = (name, data, from = origin) => fetch(base + name + '.php', {method: 'POST', headers: {Origin: from}, body: data});
+    const officialOrigin = 'https://www.tonysportselsalvador.com';
+    const web = 'http://127.0.0.1:' + port + '/mockup-web/';
+    const send = (name, data, from = origin, bridge = base) => fetch(bridge + name + '.php', {method: 'POST', headers: {Origin: from}, body: data});
     function form() {
         const packet = new FormData();
         packet.set('side', 'front');
@@ -55,6 +59,17 @@ async function run() {
         }
         assert.equal(ready?.status, 204);
         assert.equal(ready.headers.get('Access-Control-Allow-Origin'), origin);
+        for (const allowed of [officialOrigin, 'https://tonysportselsalvador.com']) {
+            const preflight = await fetch(web + 'generate.php', {method: 'OPTIONS', headers: {Origin: allowed}});
+            assert.equal(preflight.status, 204);
+            assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), allowed);
+        }
+        for (const rejected of [origin, 'http://tonysportselsalvador.com', 'https://test.tonysportselsalvador.com', officialOrigin + '.example', 'null']) {
+            const denied = await send('generate', form(), rejected, web);
+            assert.equal(denied.status, 403);
+            assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
+        }
+        assert.equal((await send('generate', form(), officialOrigin)).status, 403);
         const foreign = await send('generate', form(), 'https://unrelated.example');
         assert.equal(foreign.status, 403);
         assert.equal(foreign.headers.get('Access-Control-Allow-Origin'), null);
@@ -66,10 +81,10 @@ async function run() {
             const packet = form();
             if (name === 'magic_eraser') for (const [axis, n] of Object.entries({x: 0, y: 0, w: .25, h: .2})) packet.set(axis, String(n));
             if (name === 'finalize') packet.append('assets[]', new Blob([pixel]), 'logo.png');
-            const r = await send(name, packet);
+            const r = await send(name, packet, officialOrigin, web);
             assert.equal(r.status, 200);
             assert.deepEqual(await r.json(), {ok:true, success:true, mime:'image/png', image:'data:image/png;base64,' + pixel.toString('base64')});
-            assert.equal(r.headers.get('Access-Control-Allow-Origin'), origin);
+            assert.equal(r.headers.get('Access-Control-Allow-Origin'), officialOrigin);
             assert.equal(r.headers.get('set-cookie'), null);
             assert.equal(r.headers.get('x-provider-diagnostic'), null);
         }
@@ -79,7 +94,8 @@ async function run() {
         assert.equal(r.status, 502);
         assert.doesNotMatch(await r.text(), /private fixture diagnostics/);
         assert.equal(r.headers.get('Access-Control-Allow-Origin'), origin);
-        const quota = await Promise.all(Array.from({length:4}, () => send('generate', form())));
+        const quota = await Promise.all([send('generate', form()), send('generate', form(), officialOrigin, web),
+            send('generate', form()), send('generate', form(), officialOrigin, web)]);
         assert.deepEqual(quota.map(r => r.status).sort(), [200,200,429,429]);
         assert.equal(fs.existsSync(path.join(docroot, '.tony-mockup-pruebas')), false);
         assert.equal(JSON.parse(fs.readFileSync(path.join(sandbox, '.tony-mockup-pruebas', 'quota.json'))).calls.length, 6);

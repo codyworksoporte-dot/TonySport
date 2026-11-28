@@ -31,7 +31,7 @@ test('el álbum se conserva en el borrador y el precio del catálogo, con aproba
 test('la imagen ampliada del Mundial llega al carrito y solo se recupera al retomar ese pedido', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/colecciones/disenos-del-mundial-2026');
-  await page.locator('.scope-grid a').nth(1).click();
+  await page.locator('.scope-grid button').nth(1).click();
   const choose = page.getByRole('link',{name:'Crear pedido con este diseño'});
   await expect(choose).toHaveAttribute('href', /configurador\?album=37167&imagen=2$/);
   await choose.click();
@@ -109,6 +109,11 @@ test('el cliente aprueba la referencia y llega al resumen sin elegir otra camise
   const quote = page.getByRole('link',{name:'Cotizar este diseño por WhatsApp'});
   if (process.env.TONY_TEST_QUOTE_ONLY === 'true') await expect(quote).toBeVisible();
   if (await quote.count()) {
+    const checkout = page.getByRole('link',{name:/Abrir el configurador oficial para comprar/});
+    await expect(checkout).toHaveAttribute('href','https://tonysportselsalvador.com/mockup-prueba/index.html');
+    await expect(checkout).toHaveAttribute('target','_blank');
+    await expect(checkout).toHaveAttribute('rel',/noreferrer/);
+    await expect(page.getByText(/Allí volvés a elegir tus prendas/)).toBeVisible();
     const url = new URL((await quote.getAttribute('href'))!);
     expect(url.host).toBe('wa.me');
     expect(url.searchParams.get('text')).toContain(ref.image);

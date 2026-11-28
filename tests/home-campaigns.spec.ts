@@ -10,7 +10,7 @@ test('los seis anuncios abren con Black Friday, pedidos y tiendas y se cierran u
     'crea-tu-pedido.webp':'/configurador',
     'tiendas-nacional.webp':'/tiendas',
     'personalizados.webp':'/configurador',
-    'portero.webp':'https://www.tonysportselsalvador.com/producto/26184/',
+    'portero.webp':'/colecciones/album-26184',
     'premios.webp':'/colecciones/premios-app',
   };
   const posters = [];

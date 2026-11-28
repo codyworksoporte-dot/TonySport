@@ -1,0 +1,10 @@
+{
+  "TONY_FRONTEND_URL": "https://tonysportselsalvador.com",
+  "TONY_ALLOWED_ORIGINS": "https://tonysportselsalvador.com,https://www.tonysportselsalvador.com",
+  "TONY_API_PUBLIC_URL": "https://tonysportselsalvador.com/pedido-api",
+  "TONY_PANEL_URL": "https://tonysportselsalvador.com/admin/api/receive-order.php",
+  "TONY_PANEL_FORMAT": "official",
+  "TONY_PANEL_ENABLED": false,
+  "TONY_WOMPI_ENABLED": false,
+  "TONY_AUTH_ENABLED": false
+}

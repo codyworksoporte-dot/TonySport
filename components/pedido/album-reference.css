@@ -7,5 +7,5 @@
 .pedido-album-reference:focus-visible {outline:3px solid #b9fb69;outline-offset:3px}
 .pedido-album-reference.is-large {display:grid;width:min(100%,540px);padding:12px}
 .pedido-album-reference.is-large img {width:100%;max-height:45vh}
-.pedido-album-quote {margin:20px 0 8px;padding:16px;border:1px solid #5d7547;background:#172b1b;border-radius:10px}
-.pedido-album-quote p {margin:0 0 12px;line-height:1.45}
+.pedido-album-quote {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:20px 0 8px;padding:16px;border:1px solid #5d7547;background:#172b1b;border-radius:10px}
+.pedido-album-quote p {flex-basis:100%;margin:0;line-height:1.45}

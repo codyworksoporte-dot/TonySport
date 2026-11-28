@@ -1,6 +1,6 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
-import {RSE_SOURCE, rseImage} from '@/lib/rse';
+import {rseImage} from '@/lib/rse';
 import Gallery from './Gallery';
 import './rse.css';
 
@@ -22,6 +22,5 @@ export default function RsePage() {
       </div>
     </header>
     <Gallery/>
-    <p className="rse-source">Fotografías del <a href={RSE_SOURCE} target="_blank" rel="noopener noreferrer">archivo oficial de Tony</a>.</p>
   </main>;
 }

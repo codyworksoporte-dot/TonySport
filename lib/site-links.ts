@@ -12,8 +12,7 @@ export const ORDER_LOOKUP_URL = 'https://www.tonysportselsalvador.com/sistema/co
 export const APP_TONY = {
   android: 'https://play.google.com/store/apps/details?id=com.tonysports.customer',
   ios: 'https://apps.apple.com/us/app/tony/id1528399939',
-  page: 'https://www.tonysportselsalvador.com/app-tony/',
+  page: '/app-tony',
 } as const;
 
 export const TONY_FACEBOOK = 'https://www.facebook.com/p/Tony-Sportswear-San-Salvador-61571308625133/';
-export const OFFICIAL_SITE = 'https://www.tonysportselsalvador.com/';

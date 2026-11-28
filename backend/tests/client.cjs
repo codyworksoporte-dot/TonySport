@@ -23,6 +23,9 @@ const {startMock}=require('./mock-server.cjs');
     new Function('require','module','exports','process',compiled)(id=>{
       if(id==='../asset-path')return {siteAsset:value=>'/TonySport'+value};
       if(id==='../auth')return {authEnabled:false,accountToken:()=>'',accountTokenPersisted:()=>false,forgetAccount:()=>{}};
+      // This contract test sends the known fixture bytes. Canvas encoding belongs to browser tests.
+      if(id==='./autofit')return {shrinkImage:async blob=>blob};
+      if(id==='./mockup-config')return {officialMockupBase:''};
       throw new Error(`Unexpected import ${id}`);
     },module,module.exports,{env:{NEXT_PUBLIC_TONY_API_BASE:server.base}});
     const api=module.exports;

@@ -11,6 +11,6 @@ return [
     'apiPublicUrl'=>getenv('TONY_API_PUBLIC_URL')?:null,
     'appSecret'=>getenv('TONY_APP_SECRET')?:null,
     'gemini'=>['enabled'=>getenv('TONY_AI_ENABLED')==='true','key'=>getenv('GEMINI_API_KEY')?:null,'model'=>getenv('GEMINI_IMAGE_MODEL')?:'gemini-3-pro-image','fallback'=>getenv('GEMINI_IMAGE_FALLBACK_MODEL')?:'gemini-3.1-flash-image'],
-    'panel'=>['enabled'=>getenv('TONY_PANEL_ENABLED')==='true','url'=>getenv('TONY_PANEL_URL')?:null,'token'=>getenv('TONY_PANEL_TOKEN')?:null],
+    'panel'=>['enabled'=>getenv('TONY_PANEL_ENABLED')==='true','format'=>getenv('TONY_PANEL_FORMAT')?:'canonical','url'=>getenv('TONY_PANEL_URL')?:null,'token'=>getenv('TONY_PANEL_TOKEN')?:null],
     'wompi'=>['enabled'=>getenv('TONY_WOMPI_ENABLED')==='true','clientId'=>getenv('WOMPI_CLIENT_ID')?:null,'clientSecret'=>getenv('WOMPI_CLIENT_SECRET')?:null],
 ];

@@ -77,7 +77,7 @@ test('los enlaces anteriores abren diseños del álbum seleccionado y las siguie
   page.on('request',req=>{if(/colecciones\/\d+\.json/.test(req.url())) requests.push(req.url());});
   await page.goto('/colecciones?categoria='+slug);
   await expect(page).toHaveURL(new RegExp('/colecciones/'+slug+'/?$'));
-  const pictures = page.locator('.scope-grid a');
+  const pictures = page.locator('.scope-grid button');
   await expect(pictures).toHaveCount(16);
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Ver UNIFORMES MUNDIAL ANIME 2026',exact:true})).toHaveCount(0);

@@ -1,17 +1,23 @@
 <?php
 // Install in its own directory alongside the existing mockup-prueba directory.
-const TONY_PREVIEW_ORIGIN = 'https://codyworksoporte-dot.github.io';
 const TONY_PREVIEW_MAX_BODY = 4718592;
 const TONY_PREVIEW_MAX_IMAGE = 4194304;
 const TONY_PREVIEW_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+function tony_preview_origin(): ?string {
+    $allowed = defined('TONY_MOCKUP_ORIGINS') ? TONY_MOCKUP_ORIGINS : ['https://codyworksoporte-dot.github.io'];
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    return in_array($origin, $allowed, true) ? $origin : null;
+}
 
 function tony_preview_headers(): void {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
     header('Vary: Origin');
-    if (($_SERVER['HTTP_ORIGIN'] ?? '') === TONY_PREVIEW_ORIGIN) {
-        header('Access-Control-Allow-Origin: ' . TONY_PREVIEW_ORIGIN);
+    $origin = tony_preview_origin();
+    if ($origin !== null) {
+        header('Access-Control-Allow-Origin: ' . $origin);
     }
 }
 
@@ -132,7 +138,7 @@ function tony_preview_response(string $output): string {
 function tony_preview_prepare(string $script): string {
     ini_set('display_errors', '0');
     tony_preview_headers();
-    if (($_SERVER['HTTP_ORIGIN'] ?? '') !== TONY_PREVIEW_ORIGIN) tony_preview_stop(403, 'Origen no autorizado.');
+    if (tony_preview_origin() === null) tony_preview_stop(403, 'Origen no autorizado.');
     $method = $_SERVER['REQUEST_METHOD'] ?? '';
     if ($method === 'OPTIONS') {
         header('Access-Control-Allow-Methods: POST, OPTIONS');

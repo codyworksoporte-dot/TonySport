@@ -1,7 +1,6 @@
 import {siteAsset} from './asset-path';
 
 // Numbers follow the order of the 102 photographs in Tony's original RSE album.
-export const RSE_SOURCE = 'https://www.tonysportselsalvador.com/producto/responsabilidad-social-empresarial/';
 const groups = {
   'Equipos': [
     [2,'Plantilla de blanco con su portero en la cancha'],[4,'Equipo de negro formado antes del partido'],

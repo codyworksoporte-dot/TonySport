@@ -31,7 +31,7 @@ export default function TodosLosImplementos(){
       <header className="tc-head pd-head">
         <Link className="tc-back" href="/implementos"><Icon name="left"/>Familias de implementos</Link>
         <h1>Todos los <em className="tc-title-accent">implementos</em></h1>
-        <p>Toca un producto para verlo en la tienda oficial de Tony.</p>
+        <p>Elegí un producto para consultar su precio y disponibilidad.</p>
       </header>
     </div>
 
@@ -47,7 +47,7 @@ export default function TodosLosImplementos(){
         </header>
         <ul className="tc-cards pd-cards" role="list">
           {implementsOf(family.id).map((item,index)=><li key={item.id}>
-            <PictureCard name={item.name} image={item.image} href={item.href} kind="external" label={`${item.name} en la tienda oficial de Tony`} priority={familyIndex===0&&index<LEAD_CARDS&&(index===0?'high':'auto')}/>
+            <PictureCard name={item.name} image={item.image} href={item.href} kind="page" priority={familyIndex===0&&index<LEAD_CARDS&&(index===0?'high':'auto')}/>
           </li>)}
         </ul>
       </section>)}

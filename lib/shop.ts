@@ -1,6 +1,6 @@
 import { COLLECTION_PRODUCTS, COLLECTIONS } from '@/lib/collections';
 import { DESIGN_ALBUMS, categoryAlbums } from '@/lib/scoped-collections';
-import { albumHref, collectionHref } from '@/lib/collection-path';
+import { catalogItemHref, collectionHref } from '@/lib/collection-path';
 import { IMPLEMENTS } from '@/lib/implements';
 import { fitted } from '@/lib/responsive-image';
 import { siteAsset } from '@/lib/asset-path';
@@ -51,6 +51,7 @@ const shopCovers: Record<number, `/assets/${string}`> = {
   38248: '/assets/tienda/replicas-bordadas.webp',
   27582: '/assets/tienda/motorcycle-manga-larga.webp',
 };
+export const shopCover = (id: number) => shopCovers[id] ?? (byId.get(id)?.cover || undefined) as `/assets/${string}` | undefined;
 const familyCovers: Record<string, `/assets/${string}`> = {
   implementos: '/assets/productos/implementos/portada.webp',
   replicas: '/assets/productos/replicas/portada.webp',
@@ -64,12 +65,12 @@ export const SHOP_PRODUCTS = catalogue.map(([id, price]): ShopProduct => {
   const categories = renamed[product.id] ?? product.categories;
   const name = gearNames.get(product.id) ?? displayName(product.name);
   const family = familyRules.find(rule => categories.some(category => rule.match.test(category)));
-  const image = shopCovers[product.id] ?? (product.cover as `/assets/${string}` | null)
+  const image = shopCover(product.id)
     ?? familyCovers[family?.value ?? ''] ?? '/assets/tienda/crear-pedido.webp';
   return {
     id: product.id, name,
     price: price === null ? null : price / 100,
-    href: product.id === CUSTOM_ORDER ? '/configurador' : multiAlbums.has(product.id) ? albumHref(product.id) : product.href,
+    href: product.id === CUSTOM_ORDER ? '/configurador' : catalogItemHref(product.id, product.imageCount ?? 0),
     image: siteAsset(fitted(image, product.id === CUSTOM_ORDER ? 600 : 240)),
     categories: family ? [...categories, family.value] : categories,
     group: family?.label ?? displayName(categoryNames.get(categories[0]) ?? categories[0].replaceAll('-', ' ')),

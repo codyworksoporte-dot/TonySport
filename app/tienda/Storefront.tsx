@@ -21,10 +21,9 @@ function ProductLink({product, compact = false}: {product: ShopProduct; compact?
       <strong>{product.name}</strong>
       <span className="shop-price">{product.price !== null ? money(product.price) : product.href === '/configurador' ? 'Personalizar' : 'Consultar precio'}</span>
     </span>
-    <Icon name={product.href.startsWith('/') ? 'arrow' : 'diagonal'} size={18}/>
+    <Icon name="arrow" size={18}/>
   </>;
-  return product.href.startsWith('/') ? <Link className="shop-product" href={product.href}>{body}</Link>
-    : <a className="shop-product" href={product.href}>{body}</a>;
+  return <Link className="shop-product" href={product.href}>{body}</Link>;
 }
 
 function readFilters(search: string, limit: number): Filters {

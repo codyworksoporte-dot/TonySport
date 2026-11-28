@@ -1,29 +1,63 @@
-import { copyFile, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stageStackcpMockup } from './stage-stackcp-mockup.mjs';
 
-const directory = new URL('../out/', import.meta.url);
-const basePath = '/TonySport';
+const stackcp = process.env.TONY_STACKCP === 'true';
+if (stackcp && process.env.TONY_GITHUB_PAGES === 'true') throw new Error('Selecciona un solo destino de publicación.');
+const directory = fileURLToPath(new URL(stackcp ? '../out-stackcp/' : '../out/', import.meta.url));
+const basePath = stackcp ? '' : '/TonySport';
+const target = stackcp ? 'StackCP' : 'GitHub Pages';
+const homepage = await readFile(join(directory, 'index.html'), 'utf8');
+if (!homepage.includes(`src="${basePath}/_next/`) || !homepage.includes(`src="${basePath}/assets/`)) {
+  throw new Error(`El HTML de inicio no corresponde al destino ${target}. Revisa la configuración del build.`);
+}
 // Next serializes HTML and RSC payloads; rewriting them after build breaks hydration.
 // Component asset URLs are prefixed at build time. Only CSS url() paths need this pass.
-const textExtensions = new Set(['.css']);
 let replacements = 0;
+const checked = new Set();
 
 async function visit(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) { await visit(path); continue; }
-    if (!entry.isFile() || !textExtensions.has(extname(entry.name))) continue;
+    if (!entry.isFile() || extname(entry.name) !== '.css') continue;
     const original = await readFile(path, 'utf8');
-    const updated = original.replaceAll(/(?<!\/TonySport)\/assets\//g, `${basePath}/assets/`);
+    const updated = stackcp ? original : original.replace(/(url\(\s*["']?)\/assets\//gi, (_, prefix) => {
+      replacements++;
+      return `${prefix}${basePath}/assets/`;
+    });
     if (updated !== original) {
-      replacements += (updated.match(/\/TonySport\/assets\//g) || []).length;
       await writeFile(path, updated);
     }
+    for (const [, url] of updated.matchAll(/url\(\s*["']?(\/(?!\/)[^()"'\s]+)["']?\s*\)/gi)) await checkPath(url, path);
   }
 }
 
-await visit(fileURLToPath(directory));
+// Verify exported href, src and responsive images against real files, including deep routes.
+async function checkPath(url, source) {
+  if (!url.startsWith('/') || url.startsWith('//')) return;
+  const path = decodeURIComponent(url.split(/[?#]/, 1)[0]);
+  if (checked.has(path)) return;
+  if ((!stackcp && path !== basePath && !path.startsWith(basePath + '/')) ||
+      (stackcp && /^\/TonySport(?:\/|$)/.test(path))) {
+    throw new Error(`Ruta con prefijo incorrecto en ${source}: ${path}`);
+  }
+  const file = join(directory, path.slice(basePath.length));
+  const actual = await stat(file).catch(() => null);
+  if (!actual?.isFile() && !(actual?.isDirectory() && (await stat(join(file, 'index.html')).catch(() => null))?.isFile())) {
+    throw new Error(`Recurso o ruta sin exportar en ${source}: ${path}`);
+  }
+  checked.add(path);
+}
+
+async function checkHtml(file) {
+  const html = await readFile(file, 'utf8');
+  for (const [, url] of html.matchAll(/\b(?:src|href)="(\/[^"]*)"/gi)) await checkPath(url, file);
+  for (const [, set] of html.matchAll(/\b(?:srcset|imagesrcset)="([^"]+)"/gi)) {
+    for (const candidate of set.split(',')) await checkPath(candidate.trim().split(/\s+/, 1)[0], file);
+  }
+}
 // Next's exported prefetch manifest requests a flat RSC filename, while the
 // Windows export writes the page payload into a folder with the same stem.
 // Keep both paths so client navigation also works on static hosting.
@@ -37,18 +71,18 @@ async function copyPayloads(folder, routeFolder, prefix) {
 }
 async function prepareRoutes(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
     const child = join(folder, entry.name);
+    if (entry.isFile() && extname(entry.name) === '.html') await checkHtml(child);
+    if (!entry.isDirectory()) continue;
     if (entry.name.startsWith('__next.')) await copyPayloads(child, folder, entry.name);
     else if (!entry.name.startsWith('_') && entry.name !== 'assets') await prepareRoutes(child);
   }
 }
-await prepareRoutes(fileURLToPath(directory));
-const homepage = await readFile(new URL('../out/index.html', import.meta.url), 'utf8');
-const product = await readFile(new URL('../out/producto/index.html', import.meta.url), 'utf8');
-// Heading of /producto: DISCIPLINES_TITLE in lib/disciplines.ts.
-if (!homepage.includes(`${basePath}/_next/`) || !homepage.includes(`${basePath}/assets/`) || !product.includes('Escoge tu disciplina deportiva')) {
-  throw new Error('La exportación de GitHub Pages no contiene rutas y recursos válidos.');
+await visit(join(directory, '_next'));
+await prepareRoutes(directory);
+for (const route of ['/configurador/', '/configurador/archivo/', '/colecciones/disenos-del-mundial-2026/', '/producto/futbol/', '/empresarial/prestige/', '/404.html']) {
+  await checkPath(basePath + route, 'rutas de acceso directo');
 }
-await writeFile(new URL('../out/.nojekyll', import.meta.url), '');
-console.log(`GitHub Pages listo: ${replacements} referencias de recursos prefijadas con ${basePath}.`);
+if (stackcp) await stageStackcpMockup(directory);
+else await writeFile(join(directory, '.nojekyll'), '');
+console.log(`${target} listo. ${checked.size} rutas y recursos verificados, ${replacements} referencias CSS ajustadas.`);

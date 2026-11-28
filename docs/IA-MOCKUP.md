@@ -8,6 +8,12 @@ La publicación de TonySport apunta `NEXT_PUBLIC_TONY_MOCKUP_BASE` a `https://to
 
 Las cuentas, las cotizaciones, los pagos y los pedidos continúan usando su propia variable, `NEXT_PUBLIC_TONY_API_BASE`. Para desconectar el generador oficial de la web de pruebas, configura la variable de Actions `NEXT_PUBLIC_TONY_MOCKUP_BASE` como `off` y vuelve a publicar. Si se ha configurado otro servicio de pedidos con IA, el editor volverá a ese servicio. La URL predeterminada del generador oficial se aplica solo en el repositorio de Tony.
 
+### Dominio de Tony en StackCP
+
+Con `TONY_STACKCP=true`, el cliente usa `/mockup-web/` en el mismo dominio donde abrió la tienda. Después de `npm run build`, ejecutá `node scripts/prepare-pages.mjs` con la misma variable. El resultado en `out-stackcp/mockup-web/` incluye los tres endpoints y su validación. Al publicarlo, esa carpeta queda al mismo nivel que `mockup-prueba/`, donde está el generador original. La web oficial admite los orígenes HTTPS exactos `www.tonysportselsalvador.com` y `tonysportselsalvador.com`.
+
+Ambos puentes reservan las llamadas en el mismo registro privado `.tony-mockup-pruebas/` situado un nivel por encima del directorio público. Si se usa una raíz de alojamiento distinta para el nuevo sitio, verificá la ubicación del generador y de ese registro antes del cambio. La prueba local `node backend/tests/mockup-pruebas.cjs` ejecuta ambas variantes con un proveedor simulado.
+
 ## Cómo funciona
 
 1. **En el navegador, antes de la IA.** Al subir un escudo, una marca o un patrocinador, el editor lo ajusta solo con `lib/pedido/autofit.ts`, que usa canvas y no necesita librerías:

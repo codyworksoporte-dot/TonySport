@@ -7,8 +7,9 @@ import {siteAsset} from '@/lib/asset-path';
 import {designBatch, type Album, type Design, type Photo} from '@/lib/design-photos';
 import {whatsappLink} from '@/lib/site-links';
 import {albumOrderHref, canOrderAlbum} from '@/lib/pedido/album-design';
+import {catalogItemHref} from '@/lib/collection-path';
 
-export default function DesignGrid({title, albums, first}: {title: string; albums: Album[]; first: Design[]}) {
+export default function DesignGrid({title, albums, first, individualAlbum}: {title: string; albums: Album[]; first: Design[]; individualAlbum?: boolean}) {
   const [items, setItems] = useState(first);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -36,7 +37,7 @@ export default function DesignGrid({title, albums, first}: {title: string; album
       });
       if (!extra.length) throw new Error();
       setItems(previous => [...previous, ...extra]);
-      requestAnimationFrame(() => gallery.current?.children[items.length]?.querySelector('a')?.focus({preventScroll:true}));
+      requestAnimationFrame(() => gallery.current?.children[items.length]?.querySelector('button')?.focus({preventScroll:true}));
     } catch {setError(true);}
     finally {pending.current = false; setBusy(false);}
   }
@@ -49,14 +50,13 @@ export default function DesignGrid({title, albums, first}: {title: string; album
       const album = albums.find(item => item.id === albumId)!;
       const alt = (albums.length > 1 ? album.name : title) + ' · Imagen ' + number;
       const cover = number === 1 && album.cover ? siteAsset(album.cover as `/assets/${string}`) : photo.preview;
-      return <li key={albumId + '-' + number}><a href={photo.src} aria-label={'Ampliar ' + alt} onClick={event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-        event.preventDefault(); setActive(index); dialog.current?.showModal();
+      return <li key={albumId + '-' + number}><button type="button" aria-label={'Ampliar ' + alt} onClick={() => {
+        setActive(index); dialog.current?.showModal();
       }}>
         <img src={cover} alt={alt} width="440" height="440" loading={index < 2 ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer"
           onError={event => {const img = event.currentTarget; if (img.src !== photo.src) img.src = photo.src;}}/>
         <span className="scope-zoom" aria-hidden="true"><Icon name="plus" size={16}/></span>
-      </a></li>;
+      </button></li>;
     })}</ul>
     {error && <p role="alert">No se pudieron cargar más imágenes. Podés volver a intentarlo.</p>}
     {items.length < total && <button type="button" className="tc-btn tc-btn--lime scope-more" disabled={busy} onClick={more}>{busy ? 'Cargando…' : error ? 'Reintentar' : 'Ver más imágenes'} <Icon name="plus"/></button>}
@@ -65,15 +65,14 @@ export default function DesignGrid({title, albums, first}: {title: string; album
       onKeyDown={event => {if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {event.preventDefault(); step(event.key === 'ArrowRight' ? 1 : -1);}}}>
       {selected && currentAlbum && <div>
         <header><strong>{title}</strong><button aria-label="Cerrar imagen" type="button" autoFocus onClick={() => dialog.current?.close()}><Icon name="close"/></button></header>
-        <img src={selected.photo.preview} alt={currentAlbum.name + ' · Imagen ' + selected.number} referrerPolicy="no-referrer"
-          onError={event => {const img = event.currentTarget; if (img.src !== selected.photo.src) img.src = selected.photo.src;}}/>
+        <img src={selected.photo.src} alt={currentAlbum.name + ' · Imagen ' + selected.number} referrerPolicy="no-referrer"
+          onError={event => {const img = event.currentTarget; if (img.src !== selected.photo.preview) img.src = selected.photo.preview;}}/>
         <div className="scope-controls"><button type="button" aria-label="Imagen anterior" disabled={active===0} onClick={() => step(-1)}><Icon name="left"/></button>
           <span aria-live="polite">{(active ?? 0) + 1} / {items.length}</span>
           <button type="button" aria-label="Imagen siguiente" disabled={active === items.length - 1} onClick={() => step(1)}><Icon name="right"/></button></div>
         <footer>{canOrderAlbum(currentAlbum.categories) && <Link className="scope-pick-design" href={albumOrderHref(currentAlbum.id, selected.number)}>Crear pedido con este diseño <Icon name="arrow" size={17}/></Link>}
           <a href={whatsappLink('Hola, Tony. Quisiera consultar ' + currentAlbum.name + ', imagen ' + selected.number + '. ' + selected.photo.src)} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp <Icon name="whatsapp" size={17}/></a>
-          <a href={currentAlbum.href} target="_blank" rel="noopener noreferrer">Ver producto <Icon name="diagonal" size={16}/></a>
-          <a href={selected.photo.src} target="_blank" rel="noopener noreferrer">Ver original <Icon name="diagonal" size={16}/></a></footer>
+          {!individualAlbum && <Link href={catalogItemHref(currentAlbum.id, currentAlbum.imageCount)}>Ver producto <Icon name="arrow" size={16}/></Link>}</footer>
       </div>}
     </dialog>
   </section>;

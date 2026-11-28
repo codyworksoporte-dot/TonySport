@@ -5,6 +5,7 @@ $private=sys_get_temp_dir().'/tony-api-unit-'.bin2hex(random_bytes(6));mkdir($pr
 putenv('TONY_PRIVATE_DIR='.$private);putenv('TONY_ENV=test');putenv('TONY_API_MOCK=true');putenv('TONY_APP_SECRET=local-unit-test-secret-not-a-production-secret');
 putenv('TONY_FRONTEND_URL=http://localhost:3000/TonySport');putenv('TONY_PRICES_FILE='.dirname(__DIR__,2).'/data/pedido/prices.json');putenv('TONY_CHECKOUT_FILE='.dirname(__DIR__,2).'/data/pedido/checkout.json');
 putenv('WOMPI_CLIENT_ID=synthetic-test-merchant');putenv('WOMPI_CLIENT_SECRET=synthetic-test-provider-secret');
+putenv('TONY_ORDER_API_TOKEN=');
 require __DIR__.'/../pedido-api/services.php';
 require __DIR__.'/../pedido-api/prompts.php';
 $count=0;
@@ -48,6 +49,24 @@ try{
     $_SERVER['HTTP_IDEMPOTENCY_KEY']='album-submit-test-0001';
     $albumSubmit=pedido_submit(['order'=>$album,'delivery'=>test_delivery(),'buyer'=>test_buyer(),'payment'=>['method'=>'wompi','bank'=>'','reference'=>$albumPayment['reference']],'termsAccepted'=>true,'signature'=>test_image()],$session);
     $submittedAlbum=pedido_get('order',$albumSubmit['receipt']['id']);
+    $officialAlbum=pedido_panel_payload($submittedAlbum,'official');
+    $expectedPanelId = 'TS-' . substr($submittedAlbum['id'], 5);
+    check($officialAlbum['id'] === $expectedPanelId && preg_match('/^TS-[A-Za-z0-9_-]+$/D', $officialAlbum['id']) &&
+        $officialAlbum['orderReference'] === $submittedAlbum['id'] && $officialAlbum['customer'] === test_buyer(),
+        'official receiver accepts the panel ID and preserves its link to the local order');
+    $receivedJson = json_decode(json_encode($officialAlbum, JSON_THROW_ON_ERROR), true, 64, JSON_THROW_ON_ERROR);
+    unset($receivedJson['assets']);
+    check($receivedJson['designData']['albumReference'] === $lookup && $receivedJson['designNotes'] === $album['notes'],
+        'album identity survives receiver extraction and removal of assets');
+    pedido_check_panel_ack(['ok' => true, 'id' => $expectedPanelId, 'sms' => false], $expectedPanelId, 'official');
+    check(true, 'an acknowledged official order is saved even if SMS notification failed');
+    rejects(function()use($expectedPanelId){pedido_check_panel_ack(['success'=>true,'id'=>$expectedPanelId],$expectedPanelId,'official');}, 'panel_not_acknowledged');
+    rejects(function()use($expectedPanelId){pedido_check_panel_ack(['ok'=>true],$expectedPanelId,'official');}, 'panel_reference_mismatch');
+    rejects(function()use($expectedPanelId,$submittedAlbum){pedido_check_panel_ack(['ok'=>true,'id'=>$submittedAlbum['id']],$expectedPanelId,'official');}, 'panel_reference_mismatch');
+    check($officialAlbum['payment']['paid']===true && $officialAlbum['payment']['reference']===$albumPayment['reference'] && $officialAlbum['payment']['transactionId']==='album-synthetic-transaction','official panel receives the verified payment reference');
+    check($officialAlbum['total']===$submittedAlbum['quote']['totalCents']/100 && $officialAlbum['payment']['amount']===$submittedAlbum['quote']['depositCents']/100,'official panel totals are server amounts in dollars');
+    check($officialAlbum['designData']['albumReference']===$lookup && $officialAlbum['designNotes']===$album['notes'] && $officialAlbum['assets']['mockupFront']==='','official panel preserves the chosen album in production notes');
+    check(pedido_panel_payload($submittedAlbum,'canonical')['designs']['albumReference']===$lookup,'existing canonical panel keeps its schema');
     check($submittedAlbum['order']['notes']===$album['notes'] && $albumSubmit['receipt']['status']==='confirmed','paid album order retains exact original for fulfilment');
     $delivery=test_delivery();$quote=pedido_quote($order,'home');$input=['order'=>$order,'delivery'=>$delivery,'amountCents'=>$quote['depositCents']];
     $wrong=$input;$wrong['amountCents']--;rejects(function()use($wrong,$session){pedido_create_payment($wrong,$session);},'amount_mismatch');
@@ -61,6 +80,10 @@ try{
     check(pedido_submit($submit,$session)===$done,'submit retry returns same receipt');
     $changed=$submit;$changed['order']['players'][0]['name']='CAMBIADO';rejects(function()use($changed,$session){pedido_submit($changed,$session);},'payment_snapshot_changed');
     $transfer=$submit;$transfer['payment']=['method'=>'transfer','bank'=>pedido_checkout()['banks'][0]['bank'],'receiptName'=>'prueba.png','receiptData'=>test_image()];$_SERVER['HTTP_IDEMPOTENCY_KEY']='unit-transfer-order-001';$result=pedido_submit($transfer,$session);check($result['receipt']['status']==='transfer_review'&&$result['receipt']['paymentStatus']==='awaiting_review','transfer receipt never auto-confirms payment');
+    $officialTransfer=pedido_panel_payload(pedido_get('order',$result['receipt']['id']),'official');
+    check($officialTransfer['status']==='nuevo' && $officialTransfer['payment']['paid']===false && $officialTransfer['payment']['status']==='awaiting_review','official panel keeps transfers pending even with an attachment');
+    check($officialTransfer['assets']['signature']===test_image() && $officialTransfer['assets']['receipt']===test_image() && $officialTransfer['assets']['mockupFront']===$order['design']['finalFront'],'official panel maps the signature, proof and garment');
+    check($officialTransfer['qty']===$order['quantity'] && $officialTransfer['players']===$order['players'] && $officialTransfer['delivery']['type']===$delivery['kind'],'official panel receives quantities, roster and delivery');
     $empty=$transfer;$empty['payment']['receiptData']='';rejects(function()use($empty,$session){pedido_submit($empty,$session);},'invalid_comprobante');
     rejects(function(){pedido_webhook('{}','');},'invalid_signature');
     rejects(function(){pedido_webhook('{}',str_repeat('0',64));},'invalid_signature');
@@ -77,5 +100,32 @@ try{
     rejects(function(){pedido_http('https://example.com','GET',[]);},'mock_external_blocked');
     putenv('TONY_ENV=production');rejects(function(){pedido_mock();},'mock_forbidden');putenv('TONY_ENV=test');
     for($i=0;$i<2;$i++)pedido_rate('small-test-limit',2,60);rejects(function(){pedido_rate('small-test-limit',2,60);},'rate_limit');
+    // Prepare an already-verified deposit entirely in the mock, before disabling the panel.
+    $paidOwner = 'unit-panel-temporarily-unavailable';
+    $_SERVER['HTTP_IDEMPOTENCY_KEY'] = 'pending-panel-deposit-0001';
+    $paidWhileConfigured = pedido_create_payment($input, $paidOwner);
+    pedido_mark_paid(pedido_payment_owned($paidWhileConfigured['reference'], $paidOwner), 'unit-panel-deposit-verified');
+    $paidSubmission = $submit;
+    $paidSubmission['payment']['reference'] = $paidWhileConfigured['reference'];
+    // Exercise production configuration checks without enabling Wompi or reaching any transport.
+    putenv('TONY_API_MOCK=false');putenv('TONY_WOMPI_ENABLED=false');putenv('TONY_PANEL_ENABLED=false');
+    check(!pedido_checkout_ready(),'checkout cannot start when the Panel is disabled');
+    rejects(function(){pedido_create_payment([], 'synthetic-owner');},'not_configured');
+    $_SERVER['HTTP_IDEMPOTENCY_KEY'] = 'pending-panel-submit-0001';
+    $pendingPanel = pedido_submit($paidSubmission, $paidOwner)['receipt'];
+    check($pendingPanel['paymentStatus'] === 'deposit_paid' && $pendingPanel['panelStatus'] === 'pending', 'a verified deposit is kept if panel settings become unavailable');
+    putenv('TONY_PANEL_ENABLED=true');putenv('TONY_PANEL_URL=https://panel.example.invalid/recepcion');putenv('TONY_PANEL_TOKEN=');putenv('TONY_PANEL_FORMAT=official');
+    check(!pedido_checkout_ready(),'checkout cannot start without Panel credentials');
+    putenv('TONY_PANEL_TOKEN=synthetic-panel-test-token');putenv('TONY_PANEL_FORMAT=typo');
+    check(!pedido_checkout_ready(),'unknown Panel formats are rejected');
+    putenv('TONY_PANEL_FORMAT=official');
+    check(pedido_checkout_ready(),'configured official Panel permits checkout');
+    putenv('TONY_PANEL_TOKEN=');putenv('TONY_ORDER_API_TOKEN=synthetic-receiver-token');
+    check(pedido_panel_settings()[1] === 'synthetic-receiver-token','existing receiver token setting is supported');
+    putenv('TONY_API_MOCK=true');
+    $_SERVER['HTTP_IDEMPOTENCY_KEY'] = 'pending-panel-after-reload-0001';
+    $retried = pedido_submit($paidSubmission, $paidOwner)['receipt'];
+    check($retried['id'] === $pendingPanel['id'] && $retried['panelStatus'] === 'pending',
+        'resubmitting an uncertain delivery never triggers another panel notification');
     echo 'All '.$count.' backend unit checks passed. No external requests.'.PHP_EOL;
 }finally{foreach(glob($private.'/*')as$file)@unlink($file);@rmdir($private);}

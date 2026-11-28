@@ -17,7 +17,7 @@ export default async function ScopedDesigns({title, albums, back, individualAlbu
   });
   return <main id="contenido" className="tc-page scoped-designs"><div className="tc-wrap">
     <header className="tc-head"><Link className="tc-back" href={back.href}><Icon name="left"/>{back.name}</Link><h1>{individualAlbum ? title : <CategoryTitle title={title}/>}</h1></header>
-    {first.length ? <DesignGrid key={albums.map(album=>album.id).join('-')} title={title} albums={albums} first={first}/> :
+    {first.length ? <DesignGrid key={albums.map(album=>album.id).join('-')} title={title} albums={albums} first={first} individualAlbum={individualAlbum}/> :
       <div className="scope-empty"><p>Esta línea aún no tiene diseños publicados.</p><a className="tc-btn tc-btn--lime" href={productInquiry(title)}>Consultar esta línea <Icon name="whatsapp"/></a></div>}
   </div></main>;
 }

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/domain.php';
+require_once __DIR__.'/panel-oficial.php';
 
 function pedido_feature(string $flag): void {
     if (!pedido_mock() && pedido_env($flag)!=='true') pedido_fail('not_configured','Este servicio todavía no está habilitado.',503);
@@ -45,6 +46,7 @@ function pedido_payment_owned(string $reference,string $session): array {
 }
 function pedido_create_payment(array $data,string $session): array {
     pedido_keys($data,['order','delivery','buyer','amountCents'],'solicitud de pago');
+    if (!pedido_mock()) pedido_panel_settings();
     pedido_feature('TONY_WOMPI_ENABLED');$o=pedido_order($data['order']??null,true);$d=pedido_delivery($data['delivery']??null);$q=pedido_quote($o,$d['kind']);
     if(($data['amountCents']??null)!==$q['depositCents'])pedido_fail('amount_mismatch','El anticipo debe coincidir con el 50% calculado por el servidor.',409);
     $buyer=!empty($data['buyer']['name'])?pedido_buyer($data['buyer']):null;
@@ -56,6 +58,10 @@ function pedido_create_payment(array $data,string $session): array {
             $record['linkId']='mock-'.bin2hex(random_bytes(8));$record['url']=pedido_frontend().'/configurador?wompi_order='.rawurlencode($ref).'&mock_payment=1';
         }else{
             $api=rtrim(pedido_https(pedido_env('TONY_API_PUBLIC_URL')),'/');$return=$api.'/wompi-retorno.php?order='.rawurlencode($ref);
+            $alternate = pedido_alternate_frontend();
+            if ($alternate !== pedido_frontend() && ($_SERVER['HTTP_ORIGIN'] ?? '') === pedido_origin($alternate)) {
+                $return .= '&site=alternate';
+            }
             $result=pedido_wompi('POST','/EnlacePago',['identificadorEnlaceComercio'=>$ref,'monto'=>$q['depositCents']/100,'nombreProducto'=>'Anticipo 50% pedido Tony Sportswear','configuracion'=>['urlRedirect'=>$return,'urlRetorno'=>$return,'urlWebhook'=>$api.'/wompi-webhook.php','esMontoEditable'=>false,'esCantidadEditable'=>false,'cantidadPorDefecto'=>1,'duracionInterfazIntentoMinutos'=>30,'notificarTransaccionCliente'=>true],'limitesDeUso'=>['cantidadMaximaPagosExitosos'=>1,'cantidadMaximaPagosFallidos'=>5]]);
             if(!is_int($result['idEnlace']??null)||$result['idEnlace']<1||($result['estaProductivo']??null)!==true||!is_string($result['urlEnlace']??null)||pedido_origin($result['urlEnlace'])!=='https://lk.wompi.sv')pedido_fail('payment_link_invalid','No se pudo obtener un enlace de pago verificado.',502);
             $record['linkId']=$result['idEnlace'];$record['url']=$result['urlEnlace'];
@@ -118,21 +124,51 @@ function pedido_signature($value): string {
 function pedido_receipt(array $record): array {
     return ['id'=>$record['id'],'reference'=>$record['id'],'status'=>$record['status'],'paymentStatus'=>$record['payment']['status'],'panelStatus'=>$record['panelStatus'],'currency'=>'USD','totalCents'=>$record['quote']['totalCents'],'depositCents'=>$record['quote']['depositCents'],'balanceCents'=>$record['quote']['balanceCents'],'createdAt'=>$record['createdAt'],'mock'=>$record['mock']];
 }
-function pedido_panel_send(array $record): bool {
-    if(pedido_mock())return true;
-    $url=pedido_https(pedido_env('TONY_PANEL_URL'));$token=pedido_env('TONY_PANEL_TOKEN');if(!$token)pedido_fail('not_configured','El envío del pedido aún no está configurado.',503);
-    // The server's validated total and payment status replace every client assertion.
+function pedido_panel_settings(): array {
+    pedido_feature('TONY_PANEL_ENABLED');
+    $url = pedido_https(pedido_env('TONY_PANEL_URL'));
+    $token = pedido_env('TONY_PANEL_TOKEN') ?: pedido_env('TONY_ORDER_API_TOKEN');
+    $format = pedido_env('TONY_PANEL_FORMAT', 'canonical');
+    if (!$token || !in_array($format, ['canonical', 'official'], true)) {
+        pedido_fail('not_configured', 'El envío del pedido aún no está configurado.', 503);
+    }
+    return [$url, $token, $format];
+}
+function pedido_checkout_ready(): bool {
+    if (pedido_mock()) return true;
+    try {
+        pedido_panel_settings();
+        return true;
+    } catch (PedidoError $error) {
+        if ($error->reason !== 'not_configured') throw $error;
+        return false;
+    }
+}
+function pedido_panel_payload(array $record, string $format): array {
+    if ($format === 'official') return pedido_official_panel_payload($record);
     $payload=['id'=>$record['id'],'version'=>279,'order'=>$record['order'],'buyer'=>$record['buyer'],'delivery'=>$record['delivery'],'payment'=>$record['payment'],'signature'=>$record['signature'],'termsAccepted'=>true,'termsVersion'=>$record['termsVersion'],'designs'=>['front'=>$record['order']['design']['finalFront'],'back'=>$record['order']['design']['finalBack']],'quote'=>$record['quote']];
     $album=pedido_album($record['order']);
     if($album)$payload['designs']=['albumReference'=>$album];
-    $result=pedido_http($url,'POST',['Content-Type: application/json','X-Tony-Token: '.$token,'Idempotency-Key: '.$record['id']],json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),30,1048576);
-    if(($result['ok']??null)!==true&&($result['success']??null)!==true)pedido_fail('panel_not_acknowledged','El pedido está guardado y pendiente de confirmación de recepción.',502);
-    if(isset($result['id'])&&$result['id']!==$record['id'])pedido_fail('panel_reference_mismatch','El pedido está guardado y pendiente de confirmación de recepción.',502);
+    return $payload;
+}
+function pedido_panel_send(array $record): bool {
+    if(pedido_mock())return true;
+    [$url, $token, $format] = pedido_panel_settings();
+    $payload = pedido_panel_payload($record, $format);
+    $result=pedido_http($url,'POST',['Content-Type: application/json','X-Tony-Token: '.$token,'Idempotency-Key: '.$payload['id']],json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),30,1048576);
+    pedido_check_panel_ack($result, $payload['id'], $format);
     return true;
+}
+function pedido_check_panel_ack(array $result, string $expected, string $format): void {
+    if (($result['ok'] ?? null) !== true && ($format === 'official' || ($result['success'] ?? null) !== true)) {
+        pedido_fail('panel_not_acknowledged', 'El pedido está guardado y pendiente de confirmación de recepción.', 502);
+    }
+    if (($format === 'official' || isset($result['id'])) && ($result['id'] ?? null) !== $expected) {
+        pedido_fail('panel_reference_mismatch', 'El pedido está guardado y pendiente de confirmación de recepción.', 502);
+    }
 }
 function pedido_submit(array $data,string $session): array {
     pedido_keys($data,['order','buyer','delivery','payment','signature','termsAccepted','designs'],'solicitud');
-    pedido_feature('TONY_PANEL_ENABLED');
     $o=pedido_order($data['order']??null,true);$d=pedido_delivery($data['delivery']??null);$b=pedido_buyer($data['buyer']??null);$q=pedido_quote($o,$d['kind']);
     if(($data['termsAccepted']??false)!==true)pedido_fail('terms_required','Acepta las condiciones antes de confirmar.');$signature=pedido_signature($data['signature']??null);
     if(isset($data['designs'])&&(!is_array($data['designs'])||($data['designs']['front']??null)!==$o['design']['finalFront']||($data['designs']['back']??null)!==$o['design']['finalBack']))pedido_fail('design_snapshot_mismatch','Las imágenes finales no coinciden con el diseño aprobado.',409);
@@ -148,6 +184,7 @@ function pedido_submit(array $data,string $session): array {
         if($paidRecord['status']!=='deposit_paid')pedido_fail('payment_pending','El anticipo todavía no se ha verificado.',409);
         $pay=['method'=>'wompi','status'=>'deposit_paid','reference'=>$ref,'amountCents'=>$q['depositCents'],'transactionId'=>$paidRecord['transactionId']];
     }else{
+        if (!pedido_mock()) pedido_panel_settings();
         $bank=pedido_choice($payment['bank']??null,array_column($checkout['banks'],'bank'),'banco');
         $proof=pedido_data_image($payment['receiptData']??null,'comprobante',true,'',6291456);$name=pedido_text($payment['receiptName']??'comprobante','nombre del comprobante',100);
         $pay=['method'=>'transfer','status'=>'awaiting_review','bank'=>$bank,'amountCents'=>$q['depositCents'],'receiptName'=>$name,'receiptData'=>$proof];

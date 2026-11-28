@@ -21,6 +21,8 @@ const AI_LEVELS = [
 ] as const;
 const IMAGE_DATA = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 export const apiConfigured = !!BASE;
+export const officialOrderUrl = 'https://tonysportselsalvador.com/mockup-prueba/index.html';
+export class CheckoutUnavailable extends Error {}
 export interface Receipt {id: string; reference: string; status: string; totalCents: number; depositCents: number; balanceCents: number; paymentStatus: string; panelStatus?: 'pending' | 'sent'; mock?: boolean}
 export interface PaymentVerification {paid: boolean; status: string; reference: string; amountCents: number; quote: PedidoPricing; snapshot?: {order: PedidoDraft; delivery: Delivery}; url?: string; mock?: boolean}
 export interface CreatedPayment {url: string; reference: string; amountCents: number; quote: PedidoPricing; status: string; mock?: boolean}
@@ -32,7 +34,8 @@ const catalogueImages = new Map<string, Promise<string>>();
 
 function endpoint(path: string, base: string) {
   if (!base) throw new Error('El servicio de pedidos todavía no está conectado. Tu diseño se conserva; podrás continuar cuando Tony lo active.');
-  const url = new URL(`${base}/${path}`);
+  const sameOrigin = base === '/mockup-web' || base === '/pedido-api';
+  const url = new URL(`${base}/${path}`, sameOrigin ? window.location.origin : undefined);
   if (url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) throw new Error('La conexión del servicio debe ser segura.');
   return url.href;
 }
@@ -51,6 +54,9 @@ async function request<T extends ResponseObject>(path: string, init: RequestInit
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('El servicio devolvió una respuesta no válida.');
     if (!response.ok || result.ok === false || result.success === false) {
       if (!official && response.status === 401) {clearToken(); if(authEnabled)forgetAccount();}
+      if (!official && response.status === 503 && (result.code === 'not_enabled' || result.code === 'not_configured')) {
+        throw new CheckoutUnavailable(result.message || result.error || 'El servicio de pedidos aún no está habilitado.');
+      }
       throw new Error(result.message || result.error || 'No pudimos completar esta acción. Vuelve a intentarlo.');
     }
     if (result.ok !== true && result.success !== true) throw new Error('El servicio no confirmó esta acción. Verifica su estado antes de repetirla.');
@@ -130,7 +136,11 @@ export function safePaymentUrl(value: string, mock = false): string {
   if (url.username || url.password || (!localMock && (url.protocol !== 'https:' || url.hostname !== 'lk.wompi.sv'))) throw new Error('El servicio no devolvió un enlace Wompi verificado.');
   return url.href;
 }
-export async function quotePedido(order: PedidoDraft, delivery: Delivery) {return (await post<ResponseObject & {quote: PedidoPricing}>('quote.php', {order: await apiOrder(order), delivery})).quote;}
+export async function quotePedido(order: PedidoDraft, delivery: Delivery) {
+  const result = await post<ResponseObject & {quote: PedidoPricing; checkoutReady?: boolean}>('quote.php', {order: await apiOrder(order), delivery});
+  if (result.checkoutReady === false) throw new CheckoutUnavailable('El envío del pedido aún no está habilitado.');
+  return result.quote;
+}
 export async function createPayment(order: PedidoDraft, delivery: Delivery, amountCents: number, key: string) {
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error('El anticipo no es válido. Actualiza la cotización.');
   const token = await session();

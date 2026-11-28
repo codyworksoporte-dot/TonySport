@@ -9,7 +9,13 @@ class PedidoError extends RuntimeException {
     }
 }
 function pedido_fail(string $code, string $message, int $status = 422): void { throw new PedidoError($code, $message, $status); }
-function pedido_env(string $name, string $default = ''): string { $value = getenv($name); return $value === false ? $default : trim($value); }
+function pedido_env(string $name, string $default = ''): string {
+    if (defined('TONY_PEDIDO_SETTINGS') && array_key_exists($name, TONY_PEDIDO_SETTINGS)) {
+        return trim(TONY_PEDIDO_SETTINGS[$name]);
+    }
+    $value = getenv($name);
+    return $value === false ? $default : trim($value);
+}
 function pedido_mock(): bool {
     if (pedido_env('TONY_API_MOCK') !== 'true') return false;
     $env = pedido_env('TONY_ENV'); $ip = $_SERVER['REMOTE_ADDR'] ?? '';
@@ -37,6 +43,17 @@ function pedido_frontend(): string {
 }
 function pedido_origin(string $url): string {
     $p = parse_url($url); return ($p['scheme'] ?? '') . '://' . ($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : '');
+}
+/** The two authorized hostnames for one storefront share a path but have separate browser storage. */
+function pedido_alternate_frontend(): string {
+    $frontend = pedido_frontend();
+    $parts = parse_url($frontend);
+    $host = strtolower($parts['host']);
+    if ($parts['scheme'] !== 'https' || !in_array($host, ['tonysportselsalvador.com', 'www.tonysportselsalvador.com'], true)) return $frontend;
+    $alias = $host === 'tonysportselsalvador.com' ? 'www.tonysportselsalvador.com' : 'tonysportselsalvador.com';
+    $origin = 'https://' . $alias . (isset($parts['port']) ? ':' . $parts['port'] : '');
+    if (!in_array($origin, pedido_allowed_origins(), true)) return $frontend;
+    return $origin . ($parts['path'] ?? '');
 }
 function pedido_allowed_origins(): array {
     $csv=pedido_env('TONY_ALLOWED_ORIGINS');$origins=$csv===''?[pedido_origin(pedido_frontend())]:array_map('trim',explode(',',$csv));

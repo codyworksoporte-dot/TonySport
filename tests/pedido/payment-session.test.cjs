@@ -16,7 +16,7 @@ const delivery = {kind: 'pickup', branch: 'Sucursal de prueba'};
 
 // Each case evaluates the real auth/API modules with isolated storage and fetch.
 // No request reaches a server, payment provider or authentication service.
-function environment({accounts, blocked = false}) {
+function environment({accounts, blocked = false, refusal}) {
   const saved = new Map(), calls = [], modules = new Map();
   const storage = {
     getItem(key) {if (blocked) throw new Error('Storage unavailable'); return saved.get(key) || null;},
@@ -32,6 +32,9 @@ function environment({accounts, blocked = false}) {
       const endpoint = new URL(url).pathname.split('/').pop();
       const headers = new Headers(init.headers), body = init.body ? JSON.parse(init.body) : {};
       calls.push({endpoint, body, authorization: headers.get('Authorization'), idempotencyKey: headers.get('Idempotency-Key')});
+      if (refusal?.endpoint === endpoint) {
+        return {ok: false, status: 503, json: async () => ({ok: false, code: refusal.code})};
+      }
       let result;
       if (endpoint === 'auth.php' && body.action === 'login') {
         result = {ok: true, token: accountToken, user: {id: 'c'.repeat(32), email: 'test@example.invalid'}, expiresAt: Math.floor(Date.now()/1000) + 3600};
@@ -62,6 +65,17 @@ function environment({accounts, blocked = false}) {
   }
   return {calls, saved, auth: load('lib/auth.ts'), api: load('lib/pedido/api.ts'), reload: () => {modules.clear(); return load('lib/pedido/api.ts');}};
 }
+
+test('only an explicit checkout refusal offers a new official order', async () => {
+  for (const code of ['not_enabled','not_configured','provider_unavailable']) {
+    const env = environment({accounts: false, refusal: {endpoint: 'quote.php', code}});
+    await assert.rejects(env.api.quotePedido(order, delivery), error => {
+      assert.equal(error instanceof env.api.CheckoutUnavailable, code !== 'provider_unavailable');
+      return true;
+    });
+    assert.equal(env.calls.filter(c => c.endpoint === 'wompi-crear-pago.php').length, 0);
+  }
+});
 
 test('account payment uses its persisted login token and survives the payment return', async () => {
   const env = environment({accounts: true});

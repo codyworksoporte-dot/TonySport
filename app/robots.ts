@@ -1,4 +1,9 @@
 import type {MetadataRoute} from 'next';
-// La versión local no debe indexarse antes de definir dominio y contenido final.
-export const dynamic='force-static';
-export default function robots():MetadataRoute.Robots{return {rules:{userAgent:'*',disallow:'/'}}}
+import {officialPublication} from '@/lib/search-indexing';
+
+export const dynamic = 'force-static';
+export default function robots(): MetadataRoute.Robots {
+  return {rules: officialPublication
+    ? {userAgent: '*', allow: '/', disallow: ['/pedido-api/', '/mockup-web/', '/mockup-prueba/', '/sistema/']}
+    : {userAgent: '*', disallow: '/'}};
+}

@@ -3,7 +3,7 @@ import Icon from '@/components/Icon';
 import Link from 'next/link';
 import stores from '@/data/tony-stores.json';
 import {StoreDirectory} from '@/components/EditorialTools';
-import {EditorialShell, SourceNote, whatsappLink} from '@/components/TonyEditorial';
+import {EditorialShell, whatsappLink} from '@/components/TonyEditorial';
 import LeadImage from '@/components/media/LeadImage';
 import {STORES_PHOTO_SIZES, TILE_SIZES} from '@/components/pages/photo-sizes';
 import {rise} from '@/components/pages/rise';
@@ -30,7 +30,6 @@ export default function StoresPage() {
       <h2 id="tp-stores-dir" className="tc-sr">Directorio de tiendas</h2>
       <StoreDirectory stores={stores}/>
       <p className="te-address-note">Confirma el horario y la disponibilidad antes de ir. Cada tienda tiene su contacto directo.</p>
-      <SourceNote href="https://www.tonysportselsalvador.com/nuestras-tiendas/">Direcciones y contactos del directorio publicado por Tony.</SourceNote>
     </section>
 
     <section className="tc-wrap tp-stores-end" aria-label="Tu pedido y ayuda">

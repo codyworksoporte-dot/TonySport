@@ -260,7 +260,7 @@ test('la búsqueda del encabezado parte de accesos y disciplinas, se recupera si
   await expect(page).toHaveURL(/\/tiendas$/);
 });
 
-test('Implementos agrupa 46 productos en 8 familias con foto que abren la tienda oficial', async ({ page }) => {
+test('Implementos agrupa 46 productos en 8 familias con foto que abren sus fichas', async ({ page }) => {
   await page.goto('/producto');
   await page.locator('#opcion-implementos-4').click();
   await expectScope(page, '/implementos/guantes', 'Guantes de portero');
@@ -274,14 +274,12 @@ test('Implementos agrupa 46 productos en 8 familias con foto que abren la tienda
   const products = families.getByRole('link');
   await expect(products).toHaveCount(46);
   const cards = await products.evaluateAll(links => links.map(link => ({
-    href: link.getAttribute('href') ?? '', target: link.getAttribute('target'), label: link.getAttribute('aria-label') ?? '',
+    href: link.getAttribute('href') ?? '', target: link.getAttribute('target'),
     name: link.querySelector('.tc-card-name')?.textContent?.trim() ?? '', pictures: link.querySelectorAll('img[alt=""]').length,
   })));
   for (const card of cards) {
-    expect(card.href, card.name).toMatch(/^https:\/\/www\.tonysportselsalvador\.com\/producto\/[\w-]+\/$/);
-    expect(card.target, card.name).toBe('_blank');
-    // The visible name keeps "N.º" and its number together with a no-break space; the label reads the same words.
-    expect(card.label.replace(/\s+/g, ' ')).toBe(`${card.name.replace(/\s+/g, ' ')} en la tienda oficial de Tony`);
+    expect(card.href, card.name).toMatch(/^\/tienda\/\d+$/);
+    expect(card.target, card.name).toBeNull();
     expect(card.pictures, card.name).toBe(1);
   }
   await expectImagesServed(page, families);

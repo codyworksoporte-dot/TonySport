@@ -13,7 +13,6 @@ export function EditorialLink({ href, children, outline = false, external = fals
   return external ? <a className={className} href={href} target="_blank" rel="noopener noreferrer">{children}<span aria-hidden="true">↗</span></a> : <Link href={href} className={className}>{children}<span aria-hidden="true">↗</span></Link>;
 }
 export function SectionLabel({ number, children }: { number: string; children: ReactNode }) { return <p className="te-section-label"><span>{number}</span>{children}</p>; }
-export function SourceNote({ href, children }: { href: string; children: ReactNode }) { return <p className="te-source">{children} <a href={href} target="_blank" rel="noopener noreferrer">Ver publicación de Tony <span aria-hidden="true">↗</span></a></p>; }
 export function StitchArtwork() {
   return <div className="te-stitch-art" role="img" aria-label="Ilustración de tela, costura y acabado"><SectionImage photo="calidad" priority /><span className="te-fabric-number">01—03</span><div className="te-fabric-labels"><span>01 / TELA</span><span>02 / CONFECCIÓN</span><span>03 / ACABADO</span></div><span className="te-art-note">EL DETALLE TAMBIÉN JUEGA.</span></div>;
 }

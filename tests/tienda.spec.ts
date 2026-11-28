@@ -38,7 +38,10 @@ test('la búsqueda móvil devuelve la ficha correcta y retrae los controles', as
   await page.getByRole('button', {name:'Buscar', exact:true}).click();
   const link = page.getByRole('region', {name:'Resultados de la tienda'}).getByRole('link');
   await expect(link).toHaveCount(1);
-  await expect(link).toHaveAttribute('href', 'https://www.tonysportselsalvador.com/producto/aguja-para-inflar-balones-unidad/');
+  await expect(link).toHaveAttribute('href', '/tienda/35072');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await link.click();
+  await expect(page.getByRole('heading',{level:1})).toHaveText('Aguja para inflar balones');
+  await expect(page.getByRole('link',{name:'Consultar disponibilidad'})).toHaveAttribute('href',/wa\.me.*35072/);
 });

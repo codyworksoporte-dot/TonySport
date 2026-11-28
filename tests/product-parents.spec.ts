@@ -2,6 +2,7 @@ import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {MAIN_MENU} from '../lib/main-menu';
+import {DESIGN_ALBUMS} from '../lib/scoped-collections';
 
 const business = ['/empresarial/factory','/empresarial/prestige'];
 const replicas = [
@@ -68,7 +69,7 @@ test('Empresarial ofrece sus dos líneas y los enlaces guardados a las prendas s
   ]) {
     await page.goto('/producto#'+hash);
     await expect(page).toHaveURL(new RegExp('/colecciones/'+slug+'/?$'));
-    await expect(page.locator('.scope-grid a').first()).toBeVisible();
+    await expect(page.locator('.scope-grid button').first()).toBeVisible();
   }
 });
 
@@ -78,13 +79,13 @@ test('cada familia de réplicas de Fútbol abre sus fotos con un toque',async({p
     await page.goto('/producto/futbol',{waitUntil:'domcontentloaded'});
     await page.getByRole('list',{name:'Réplicas'}).getByRole('link',{name:family.label,exact:true}).click();
     await expect(page).toHaveURL(new RegExp('/colecciones/'+family.slug+'/?$'),{timeout:30_000});
-    const photos=page.locator('.scope-grid a');
+    const photos=page.locator('.scope-grid img');
     await expect(photos).toHaveCount(16);
     const allowed=new Set(family.albums.flatMap(id=>{
-      const data=JSON.parse(readFileSync(join(process.cwd(),'public/assets/colecciones',id+'.json'),'utf8')) as {images:{src:string}[]};
-      return data.images.map(photo=>photo.src);
+      const data=JSON.parse(readFileSync(join(process.cwd(),'public/assets/colecciones',id+'.json'),'utf8')) as {images:{src:string;preview:string}[]};
+      return [...data.images.flatMap(photo=>[photo.src,photo.preview]), DESIGN_ALBUMS.find(album=>album.id===id)?.cover];
     }));
-    for(const src of await photos.evaluateAll(items=>items.map(item=>item.getAttribute('href')))) expect(allowed.has(src!)).toBe(true);
+    for(const src of await photos.evaluateAll(items=>items.map(item=>item.getAttribute('src')))) expect(allowed.has(src!)).toBe(true);
     await expect(page.locator('.pd-line-options')).toHaveCount(0);
   }
 });

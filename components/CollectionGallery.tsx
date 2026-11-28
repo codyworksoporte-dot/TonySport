@@ -4,7 +4,7 @@ import {useRouter, useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {albumOrderHref, canOrderAlbum} from '@/lib/pedido/album-design';
 import {COLLECTIONS, COLLECTION_PRODUCTS, type CollectionProduct} from '@/lib/collections';
-import {collectionHref} from '@/lib/collection-path';
+import {catalogItemHref, collectionHref} from '@/lib/collection-path';
 import {siteAsset} from '@/lib/asset-path';
 import './collection-gallery.css';
 
@@ -56,16 +56,15 @@ export default function CollectionGallery({intro}: {intro:ReactNode}) {
     </button></li>)}</ul>
     {!results.length && <p>No encontramos esa colección. Prueba otra palabra o selecciona todas las líneas.</p>}
     {totalPages > 1 && <nav className="collection-pages" aria-label="Páginas de colecciones"><button type="button" disabled={page === 1} onClick={() => turnPage(page-1)}>← Anterior</button><span>{page} / {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => turnPage(page+1)}>Siguiente →</button></nav>}
-    <p className="collection-source">Imágenes del catálogo publicado por Tony. Algunas piezas incluyen campañas anteriores; consulta precios, promociones y disponibilidad actuales antes de pedir.</p>
+    <p className="collection-source">Algunas fotografías muestran campañas anteriores. Consultá el precio y la disponibilidad antes de pedir.</p>
     {selected && <dialog ref={dialog} className="collection-dialog" aria-labelledby="collection-title" onCancel={e => {e.preventDefault(); close();}} onClick={e => {if (e.target === e.currentTarget) close();}} onKeyDown={e => {if (e.target instanceof HTMLSelectElement) return; if (e.key === 'ArrowRight') {e.preventDefault(); setIndex(i => Math.min(i+1, photos.length-1));} if (e.key === 'ArrowLeft') {e.preventDefault(); setIndex(i => Math.max(i-1, 0));}}}>
       <header><h2 id="collection-title">{selected.name}</h2><button type="button" autoFocus onClick={close} aria-label="Cerrar colección">×</button></header>
       {loading && <p role="status">Cargando álbum…</p>}{error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(n => n+1)}>Reintentar</button></p>}
-      {photo && <><div className="collection-image">{!imageError ? <img key={photo.src} src={photo.preview} alt={`${selected.name}. Imagen ${index+1} de ${photos.length}.`} referrerPolicy="no-referrer" decoding="async" onError={() => setImageError(true)}/> : <p>Esta imagen no está disponible ahora. Puedes verla en el catálogo original.</p>}</div>
+      {photo && <><div className="collection-image">{!imageError ? <img key={photo.src} src={photo.src} alt={`${selected.name}. Imagen ${index+1} de ${photos.length}.`} referrerPolicy="no-referrer" decoding="async" onError={event => {if (event.currentTarget.src !== photo.preview) event.currentTarget.src = photo.preview; else setImageError(true);}}/> : <p>Esta imagen no está disponible en este momento.</p>}</div>
         <div className="collection-pager"><button type="button" disabled={index === 0} aria-label="Imagen anterior" onClick={() => setIndex(i => i-1)}>←</button><label>Imagen <select aria-label="Elegir imagen del álbum" value={index} onChange={e => setIndex(Number(e.target.value))}>{photos.map((_, i) => <option value={i} key={i}>{i+1} de {photos.length}</option>)}</select></label><button type="button" aria-label="Imagen siguiente" disabled={index === photos.length-1} onClick={() => setIndex(i => i+1)}>→</button></div>
-        {canOrderAlbum(selected.categories) && <Link className="button primary" href={albumOrderHref(selected.id, index + 1)}>Crear pedido con este diseño ↗</Link>}
-        <a className="text-link" href={photo.src} target="_blank" rel="noopener noreferrer">Ampliar imagen original ↗</a></>}
-      {!loading && !error && !photos.length && <p>Este producto no tiene imágenes publicadas en el catálogo original.</p>}
-      <div className="collection-dialog-actions"><a className="button primary" href={`https://wa.me/50370155571?text=${encodeURIComponent(`Hola, Tony. Quisiera consultar ${selected.name}${photo ? `, imagen ${index+1}` : ''}. ${selected.href}${photo ? `\nReferencia: ${photo.src}` : ''}`)}`} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp ↗</a><a href={selected.href} target="_blank" rel="noopener noreferrer">Ver en la web oficial ↗</a></div>
+        {canOrderAlbum(selected.categories) && <Link className="button primary" href={albumOrderHref(selected.id, index + 1)}>Crear pedido con este diseño ↗</Link>}</>}
+      {!loading && !error && !photos.length && <p>Aún no hay fotografías de este producto.</p>}
+      <div className="collection-dialog-actions"><a className="button primary" href={`https://wa.me/50370155571?text=${encodeURIComponent(`Hola, Tony. Quisiera consultar ${selected.name}${photo ? `, imagen ${index+1}` : ''}. Álbum ${selected.id}.${photo ? `\nReferencia: ${photo.src}` : ''}`)}`} target="_blank" rel="noopener noreferrer">Consultar por WhatsApp ↗</a><Link href={catalogItemHref(selected.id, selected.imageCount)}>Ver producto →</Link></div>
     </dialog>}
   </section></>;
 }

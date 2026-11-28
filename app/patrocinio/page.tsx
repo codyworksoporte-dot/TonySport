@@ -16,7 +16,6 @@ const clubs = [
   {slug:'cacahuatique', name:'C.D. Cacahuatique', photo:'Jugadores de C.D. Cacahuatique reunidos junto al trofeo'},
   {slug:'marte-soyapango', name:'C.F. Marte Soyapango', photo:'Formación del C.F. Marte Soyapango con su uniforme azul', credit:'Diario El Mundo, 2022', source:'https://diario.elmundo.sv/deportes/jugadores-de-equipo-de-segunda-division-denuncian-deuda-salarial-de-dos-meses'},
 ];
-const source = 'https://www.tonysportselsalvador.com/patrocinadores/';
 
 export default function SponsorshipPage() {
   return <EditorialShell className="te-sponsorship">
@@ -33,7 +32,6 @@ export default function SponsorshipPage() {
           {credit && <small className="club-credit">Foto de archivo · <a href={creditUrl} target="_blank" rel="noopener noreferrer">{credit}</a></small>}
         </article>)}
       </section>
-      <p className="club-source"><a href={source} target="_blank" rel="noopener noreferrer">Ver el archivo de patrocinio de Tony ↗</a></p>
     </div>
     <section className="te-wrap te-rule" id="propuesta"><div className="te-proposal-layout">
       <aside className="te-proposal-aside"><p className="club-kicker">Clubes y academias</p><h2>Presentá <em>tu equipo.</em></h2><p>Contanos dónde juegan, qué necesitan y quién es la persona de contacto. Podés revisar tu propuesta antes de compartirla con Tony.</p></aside>

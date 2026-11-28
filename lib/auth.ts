@@ -25,7 +25,7 @@ export function forgetAccount() {
 export function accountStorageKey(key:string) {return authEnabled ? `${key}:account:${state.user?.id||'signed-out'}` : key;}
 export async function accountRequest(action:string, data:Record<string,string> = {}):Promise<AuthResponse> {
   if(!authEnabled) throw new Error('Las cuentas estarán disponibles cuando Tony active el servicio de correo. Puedes seguir explorando y consultar con el equipo.');
-  const url=new URL(`${base}/auth.php`);
+  const url=new URL(`${base}/auth.php`,base==='/pedido-api'?window.location.origin:undefined);
   if(url.username||url.password||(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))) throw new Error('La conexión de cuentas debe ser segura.');
   const headers:Record<string,string>={'Content-Type':'application/json'};
   const token=accountToken();if(token)headers.Authorization=`Bearer ${token}`;
