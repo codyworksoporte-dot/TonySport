@@ -17,6 +17,15 @@ Ejecutar `python -B scripts/stackcp/empaquetar_api.py`. En `output/stackcp-api/`
 
 La variable de entorno `TONY_APP_SECRET`, si ya pertenece a **esta API**, también se admite. Conservarla durante las actualizaciones. El secreto del nuevo servicio y su base SQLite tienen funciones distintas de los secretos de Wompi y del Panel.
 
+### Aprovisionamiento por CLI
+
+La utilidad `scripts/stackcp/conectar-servicios.php` se instala como archivo independiente en `tony-pedido-privado/` o en la carpeta privada hermana `publicacion-tony-2026-11-28/`. Desde la cuenta propietaria:
+
+1. `php conectar-servicios.php preparar` crea una plantilla privada 0600 con tres campos vacíos si faltan las identidades. Conserva el archivo existente. Cuando las tres identidades ya están asignadas al proceso, omite la plantilla.
+2. Completar la plantilla en privado o provisionar las variables para **ambos entornos**, PHP CLI y el proceso PHP que sirve la web.
+3. `php conectar-servicios.php verificar` valida la identidad del comercio mediante el intercambio OAuth de Wompi y comprueba que está presente la identidad asignada al Panel. La verificación del Panel es local. No envía un pedido, un SMS ni un cobro. El token OAuth temporal sólo vive en memoria durante la comprobación.
+4. `php conectar-servicios.php activar` repite las comprobaciones y activa los indicadores de Panel y Wompi. Conserva los demás ajustes y guarda una copia privada de `ajustes.json` antes del cambio. Para revertir los indicadores, restaura ese archivo desde la copia correspondiente, teniendo en cuenta los enlaces de pago pendientes. Las credenciales permanecen en su origen.
+
 En los dos nombres oficiales del dominio, el retorno de un enlace nuevo conserva el origen en que se inició el pago y la ruta configurada del frontend. Esto permite recuperar la sesión de la misma pestaña en `www` y en el dominio sin `www`. El alias debe estar en `TONY_ALLOWED_ORIGINS`. Un frontend de prueba en un dominio distinto precisa su propia URL completa configurada.
 
 ## Reversión

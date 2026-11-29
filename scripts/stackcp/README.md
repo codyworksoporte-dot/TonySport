@@ -9,7 +9,10 @@ La versión del sitio es `95d56e63bc37c915`. En `output/stackcp/95d56e63bc37c915
 | Archivo | SHA-256 |
 | --- | --- |
 | `publicar.zip` | `c9098b26f3ca2500c323c2da3f47ebf578a538f0e169cdf309d1e72110c24020` |
-| `activar.rules.txt` | `fca0caba4f8739377f2a3a4a5dd1f581f579d41fb4d50dd07584a7fefea0513d` |
+| `activar.rules.txt` de la entrega inicial | `fca0caba4f8739377f2a3a4a5dd1f581f579d41fb4d50dd07584a7fefea0513d` |
+| Reglas activas con navegación de álbum a pedido | `70477659e0b60ddc15861e24eace2d4795c0beedf0b8ebf9c39003ee0c4cd460` |
+
+El bloque instalado en el dominio está en `output/stackcp/reglas-95d56e63bc37c915-navegacion/activar.rules.txt`. El empaquetador actual genera esas reglas para la versión indicada. Los parámetros de cada pantalla también se aceptan en sus archivos de navegación de Next.js, por ejemplo al elegir una foto del Mundial y abrirla en el configurador.
 
 Con `TONY_STACKCP=true`, la web se sirve desde `/`. El configurador en `/configurador/` utiliza dos rutas relativas al mismo origen. Si el cliente abre `https://www.tonysportselsalvador.com/`, las peticiones usan ese dominio. Si abre `https://tonysportselsalvador.com/`, usan el dominio sin `www`, salvo que el alojamiento lo redirija antes al canónico.
 

@@ -22,7 +22,8 @@ PAGE_QUERIES = {
     r"cuenta": "accion|volver",
 }
 SEGMENT = r"[a-z0-9][a-z0-9-]*"
-STATIC_PATH = r"((?:assets/|_next/static/)[^?#]+|(?:[\w/$.-]+/)?(?:index|__next[^/]*|__PAGE__)\.txt|(?:apple-icon|icon)\.png|robots\.txt|404\.html)"
+PAGE_DATA = r"(?:index|__next[^/]*|__PAGE__)\.txt"
+STATIC_PATH = rf"((?:assets/|_next/static/)[^?#]+|(?:[\w/$.-]+/)?{PAGE_DATA}|(?:apple-icon|icon)\.png|robots\.txt|404\.html)"
 
 
 def allowed_file(relative):
@@ -59,7 +60,7 @@ def activation(release):
               r"RewriteRule ^(?:apple-icon|icon)\.png$ - [E=TONY_WEB_QUERY:1]"]
     for route, keys in PAGE_QUERIES.items():
         lines += ["RewriteCond %{QUERY_STRING} " + query_pattern(COMMON + "|" + keys),
-                  "RewriteRule ^" + route + "/?$ - [E=TONY_WEB_QUERY:1]"]
+                  f"RewriteRule ^{route}(?:/?|/{PAGE_DATA})$ - [E=TONY_WEB_QUERY:1]"]
     lines += ["", r"RewriteCond %{HTTP:Cookie} (?:^|;\s*)(?:woocommerce_(?:items_in_cart|cart_hash)|wp_woocommerce_session_[^=;]+)=",
               r"RewriteRule ^carrito/?$ - [E=TONY_WOO_CART:1]", ""]
     common = [host, "RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$", "RewriteCond %{ENV:TONY_WEB_QUERY} ^1$"]

@@ -9,7 +9,18 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from empaquetar import assemble, ROOT, BRIDGE
+from empaquetar import assemble, ROOT, BRIDGE, PAGE_QUERIES
+
+
+PAGE_NAVIGATIONS = {
+    "tienda": "q=azul&categoria=replicas&min=3&max=6",
+    "tiendas": "tienda=centro",
+    "colecciones": "categoria=futbol",
+    "configurador": "album=37167&imagen=2",
+    "configurador/archivo": "name=local&style=clasico&color=verde&number=7",
+    "cuenta": "accion=acceso&volver=carrito",
+}
+PAGE_PAYLOADS = ["index.txt", "__next._tree.txt", "__next._index.txt", "__next.ejemplo.__PAGE__.txt", "__PAGE__.txt"]
 
 
 def put(root, path, content=b"fixture"):
@@ -31,6 +42,10 @@ class StackcpRelease(unittest.TestCase):
             put(self.source, name, name.encode())
         for name, src in BRIDGE.items():
             put(self.source, "mockup-web/" + name, (ROOT / src).read_bytes())
+        for route in PAGE_NAVIGATIONS:
+            for name in PAGE_PAYLOADS:
+                path = f"{route}/{name}"
+                put(self.source, path, path.encode())
         self.release = assemble(self.source, self.base / "packages")
 
     def test_identical_retry_and_closed_contents(self):
@@ -118,6 +133,18 @@ DocumentRoot "{docroot.as_posix()}"
             with self.subTest(path=path):
                 self.assertEqual(request(path)[:2], (200, body))
         self.assertEqual(request("/producto/futbol/", "HEAD")[:2], (200, b""))
+        self.assertEqual(set(PAGE_NAVIGATIONS), set(PAGE_QUERIES))
+        for route, query in PAGE_NAVIGATIONS.items():
+            for name in PAGE_PAYLOADS:
+                path = f"{route}/{name}"
+                with self.subTest(navigation=path):
+                    self.assertEqual(request(f"/{path}?{query}&_rsc=prueba")[:2], (200, path.encode()))
+        # A page's transport must observe exactly the same parameter boundaries as its HTML.
+        for path in ["/tienda/__next._tree.txt?album=37167", "/configurador/index.txt?add-to-cart=2",
+                     "/configurador/archivo/index.txt?album=37167", "/configurador/index.txt?style=clasico",
+                     "/producto/__next.producto.$d$slug.txt?album=37167", "/configurador/ausente.txt?album=37167"]:
+            with self.subTest(legacy=path):
+                self.assertEqual(request(path)[0], 307)
         self.assertEqual(request("/", headers={"Host": "tonysportselsalvador.com"})[:2], (200, self.home))
         self.assertEqual(request("/", headers={"Host": "otra.example"})[0], 307)
         for path in ["/wp-json/wc/store/products", "/wp-admin/", "/wp-content/uploads/2026/photo.webp",
